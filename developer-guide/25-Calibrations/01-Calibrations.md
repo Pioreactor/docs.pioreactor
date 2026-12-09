@@ -69,7 +69,7 @@ class PHBufferCalibration(CalibrationBase, kw_only=True, tag="ph_buffer"):
         return self.x_to_y(ph)
 ```
 
-The `tag` should be unique for this calibration type. For example, if we instead had another pH calibration type that used optics instead of buggers, we could define another pH calibration type as follows:
+The `tag` should be unique for this calibration type. For example, if we instead had another pH calibration type that used optics instead of buffers, we could define another pH calibration type as follows:
 
 ```python
 class PHOpticsCalibration(CalibrationBase, kw_only=True, tag="optical_ph"):
@@ -99,6 +99,7 @@ Define a `CalibrationProtocol` subclass that will hold metadata for your protoco
 ```python
 from pioreactor.calibrations import CalibrationProtocol
 from pioreactor.utils.timing import current_utc_datetime
+from pioreactor import structs
 from pioreactor import whoami
 
 
@@ -124,8 +125,7 @@ def run_ph_buffer_calibration():
         calibration_name="ph_calibration",
         calibrated_on_pioreactor_unit=whoami.get_unit_name(),
         created_at=current_utc_datetime(),
-        curve_data_=[2, 3, 5],
-        curve_type="poly",
+        curve_data_=structs.PolyFitCoefficients(coefficients=[2, 3, 5]),
         x="Voltage",
         y="pH",
         recorded_data={"x": [0.1, 0.2, 0.3], "y": [1.0, 2.0, 3.0]},
@@ -134,6 +134,15 @@ def run_ph_buffer_calibration():
     )
 ```
 
+Other optional class attributes on `CalibrationProtocol`:
+
+- `title`: the name shown on the protocol's card in the UI. Defaults to the `protocol_name` in title case.
+- `requirements`: a tuple of strings listed on the protocol's card, for example `("pH 4.01 buffer", "pH 7.00 buffer")`.
+- `priority`: an integer used to order protocols for the same device (lower comes first). Defaults to `99`.
+- `target_device` can also be a list of device names, if one protocol can calibrate several devices.
+
+In `title`, `description`, and `requirements`, the text `{device}` is replaced with the device name.
+
 
 ## (Optional) Session-based flows (UI + CLI)
 
@@ -141,20 +150,26 @@ Session-based calibrations use `SessionStep` classes to define the flow once and
 
 1. Define `SessionStep` subclasses with `step_id`, `render(ctx)`, and `advance(ctx)`.
 2. Create a `StepRegistry` mapping `{step_id: StepClass}`.
+3. On your `CalibrationProtocol`, set `step_registry` and add a `start_session` classmethod that returns a new `CalibrationSession`.
 4. In `run(...)`, call `run_session_in_cli(step_registry, session)` to reuse the same flow in CLI.
 
 Key details:
 
 - Step classes should keep `render` (display) and `advance` (state changes) single-purpose and explicit.
-- Terminal steps are auto-included by `get_session_step`, `advance_session`, and `run_session_in_cli`. Use `ctx.complete(...)` to finish (renders `CalibrationComplete`) and `ctx.abort(...)` / `ctx.fail(...)` to end early (renders `CalibrationEnded`).
+- Terminal steps are auto-included by `get_session_step`, `advance_session`, and `run_session_in_cli`. Use `ctx.complete(...)` to finish (renders `CalibrationComplete`). A session aborted from the UI renders `CalibrationEnded`. To reject an input, raise an exception (for example `ValueError`) in `advance`: in the UI the session stays on the current step and the message is shown, and in the CLI the run ends.
 - UI sessions must perform hardware access through the Huey executor (`SessionContext.executor`). Define executor actions in `core/pioreactor/web/tasks.py` and dispatch them from `core/pioreactor/web/unit_calibration_sessions_api.py`.
 - Chart snapshots: populate `step.metadata.chart` with `title`, `x_label`, `y_label`, and `series` (points + optional curve). The UI renders them and the CLI uses plotext via `plot_data` in `core/pioreactor/calibrations/utils.py`.
+- Wait steps: `steps.wait(title, body, poll_interval_s=5.0)` renders a step with no user input. The UI (and CLI) call `advance` every `poll_interval_s` seconds until it returns the next step; returning `None` stays on the wait step. Each `advance` should be a short check, and anything accumulated across polls should be kept in `ctx.data` so the session can resume after a browser reload. If `advance` raises on a wait step, the UI shows the error and keeps polling.
+- Reviewing data: subclass `ReviewDataStep` from `pioreactor.calibrations.review` to show the recorded data in an editable table before saving. Implement `columns`, `rows`, and `save` (optionally `apply_edits`, `summary`, and `chart`). `save` receives the indices of the rows the user kept, and should store the calibration with `ctx.store_calibration(...)` and call `ctx.complete(...)`. The step's `step_id` is `review_data`, so add it to your step registry. In the CLI, the table is skipped and all rows are kept.
+- Cleanup on abort: if the session is aborted from the UI, `CalibrationProtocol.on_session_abort(cls, session, executor=None)` is called (a classmethod that does nothing by default). Use it to stop anything the session started, for example a job your steps launched. It can be called a second time if a step was still running when the session was aborted, so it should be safe to call twice. It is not called for CLI sessions.
 
 This keeps CLI and UI behavior consistent and avoids bespoke click-driven scripts.
 
 Example (minimal session flow):
 
 ```python
+import uuid
+
 from pioreactor.calibrations.session_flow import SessionStep
 from pioreactor.calibrations.session_flow import StepRegistry
 from pioreactor.calibrations.session_flow import run_session_in_cli
@@ -190,8 +205,7 @@ class Measure(SessionStep):
             calibration_name="ph-cal",
             calibrated_on_pioreactor_unit="unit",
             created_at=current_utc_datetime(),
-            curve_type="poly",
-            curve_data_=[1.0, 0.0],
+            curve_data_=structs.PolyFitCoefficients(coefficients=[1.0, 0.0]),
             x="voltage",
             y="ph",
             recorded_data={"x": [voltage], "y": [ph_value]},
@@ -208,7 +222,7 @@ PH_STEPS: StepRegistry = {
 def start_ph_session() -> CalibrationSession:
     now = utc_iso_timestamp()
     return CalibrationSession(
-        session_id="...",
+        session_id=str(uuid.uuid4()),
         protocol_name="ph_two_point",
         target_device="ph",
         status="in_progress",
@@ -244,17 +258,21 @@ and UI. To complete our pH example, add the following to a new Python file in th
 
 ```python
 from __future__ import annotations
-from pioreactor.calibrations import CalibrationProtocol
-from pioreactor.structs import CalibrationBase
-from pioreactor.utils.timing import current_utc_datetime
-from pioreactor import whoami
 import typing as t
+import uuid
+
+from pioreactor import structs
+from pioreactor import whoami
+from pioreactor.calibrations import CalibrationProtocol
 from pioreactor.calibrations.session_flow import SessionStep
 from pioreactor.calibrations.session_flow import StepRegistry
 from pioreactor.calibrations.session_flow import run_session_in_cli
 from pioreactor.calibrations.session_flow import steps, fields
 from pioreactor.calibrations.structured_session import CalibrationSession
 from pioreactor.calibrations.structured_session import utc_iso_timestamp
+from pioreactor.structs import CalibrationBase
+from pioreactor.utils.timing import current_utc_datetime
+
 
 class PHBufferCalibration(CalibrationBase, kw_only=True, tag="ph_buffer"):
     x: str = "pH"       # required
@@ -269,40 +287,6 @@ class PHBufferCalibration(CalibrationBase, kw_only=True, tag="ph_buffer"):
     def ph_to_voltage(self, ph: float):
         return self.x_to_y(ph)
 
-class BufferBasedPHProtocol(CalibrationProtocol):
-    target_device = "ph"
-    protocol_name = "buffer_based"
-    description = "Calibrate the pH sensor using buffer solutions"
-    step_registry = PH_STEPS
-
-    @classmethod
-    def start_session(cls, target_device: str) -> CalibrationSession:
-        return start_ph_buffer_session(target_device)
-    step_registry = PH_STEPS
-
-    @classmethod
-    def start_session(cls, target_device: str) -> CalibrationSession:
-        return start_ph_buffer_session(target_device)
-
-    def run(self, target_device: str):
-        return run_ph_buffer_calibration()
-
-def run_ph_buffer_calibration():
-    # run the calibration to get data
-    ...
-
-    return PHBufferCalibration(
-        calibration_name="ph_calibration",
-        calibrated_on_pioreactor_unit=whoami.get_unit_name(),
-        created_at=current_utc_datetime(),
-        curve_data_=[2, 3, 5],
-        curve_type="poly",
-        x="Voltage",
-        y="pH",
-        recorded_data={"x": [0.1, 0.2, 0.3], "y": [1.0, 2.0, 3.0]},
-        buffer_solution="default",
-        electrode_type="glass"
-    )
 
 # Session steps (UI + CLI flow)
 class Intro(SessionStep):
@@ -313,6 +297,7 @@ class Intro(SessionStep):
 
     def advance(self, ctx):
         return Measure()
+
 
 class Measure(SessionStep):
     step_id = "measure"
@@ -331,27 +316,28 @@ class Measure(SessionStep):
             calibration_name="ph_calibration",
             calibrated_on_pioreactor_unit=whoami.get_unit_name(),
             created_at=current_utc_datetime(),
-            curve_data_=[1.0, 0.0],
-            curve_type="poly",
+            curve_data_=structs.PolyFitCoefficients(coefficients=[1.0, 0.0]),
             x="Voltage",
             y="pH",
             recorded_data={"x": [voltage], "y": [ph_value]},
-            buffer_solution="default",
+            buffer_solution="7.00",
             electrode_type="glass",
         )
         link = ctx.store_calibration(calibration, "ph")
         ctx.complete({"calibration": link})
         return None
 
+
 PH_STEPS: StepRegistry = {
     Intro.step_id: Intro,
     Measure.step_id: Measure,
 }
 
+
 def start_ph_buffer_session(target_device: str) -> CalibrationSession:
     now = utc_iso_timestamp()
     return CalibrationSession(
-        session_id="...",
+        session_id=str(uuid.uuid4()),
         protocol_name="buffer_based",
         target_device=target_device,
         status="in_progress",
@@ -362,10 +348,19 @@ def start_ph_buffer_session(target_device: str) -> CalibrationSession:
     )
 
 
-def run_ph_buffer_session_cli():
-    session = start_ph_buffer_session("ph")
-    return run_session_in_cli(PH_STEPS, session)
+class BufferBasedPHProtocol(CalibrationProtocol):
+    target_device = "ph"
+    protocol_name = "buffer_based"
+    description = "Calibrate the pH sensor using buffer solutions"
+    step_registry = PH_STEPS
 
+    @classmethod
+    def start_session(cls, target_device: str) -> CalibrationSession:
+        return start_ph_buffer_session(target_device)
+
+    def run(self, target_device: str):
+        session = start_ph_buffer_session(target_device)
+        return run_session_in_cli(PH_STEPS, session)
 ```
 
 And run it with:
