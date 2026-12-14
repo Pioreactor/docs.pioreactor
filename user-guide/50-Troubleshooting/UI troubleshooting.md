@@ -6,6 +6,10 @@ hide_table_of_contents: true
 
 import CopyToClipboardButton from '@site/src/components/CopyToClipboardButton';
 
+### The UI clock shows the wrong date or time
+
+See [how to change the date or time and sync the Pioreactor clocks](/user-guide/common-questions#how-do-i-change-the-date-or-time-on-the-pioreactor).
+
 ### I'm not able to access the UI
 
 

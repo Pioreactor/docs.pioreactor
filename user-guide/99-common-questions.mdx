@@ -37,7 +37,7 @@ The button can be [reprogrammed](/developer-guide/hat-button), too.
 
 ### How do I change the date or time on the Pioreactor?
 
-Under _Inventory_ -> _Manage inventory_ -> _Sync clocks_. You can change the date and time there.
+If the UI clock shows the wrong date or time, open **Inventory → Manage inventory → Sync clocks**. In the **Cluster clocks** dialog, enter the correct **Local time** and click **Update clocks** to update the leader and synchronize the workers.
 
 ### The UI says "Unknown Pioreactor model: name and version not set yet" or the model dialog never appeared. What do I do?
 
@@ -96,7 +96,7 @@ The _uncalibrated_ optical densities reported the UI and recorded in the databas
 
 ### How can I change the frequency (rate) of optical density measurements?
 
-In `[od_reading.config]`, set `seconds_between_readings` to the interval between optical density snapshots. For example, `seconds_between_readings=60` records one measurement every minute. Restart optical density reading to apply the change.
+To reduce OD measurement frequency (take fewer measurements), increase `seconds_between_readings` in `[od_reading.config]`. This sets the interval between optical density snapshots: for example, `seconds_between_readings=60` records one measurement every minute. Decrease the interval to take measurements more often. Restart optical density reading to apply the change.
 
 
 ### Why does the intensity for LED A turn on & off during an experiment?
