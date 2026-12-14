@@ -12,6 +12,7 @@ import darkCodeTheme from 'prism-react-renderer/themes/dracula';
 
 /** @type {import('@docusaurus/types').Config} */
 const config = {
+  future: { faster: true, v4: { removeLegacyPostBuildHeadAttribute: true } },
   title: 'Pioreactor Docs',
   tagline: 'Your customizable and accessible bioreactor',
   url: 'https://docs.pioreactor.com',

@@ -1,0 +1,42 @@
+name: Build docs
+description: Install dependencies and build the static site with persistent caches
+runs:
+  using: composite
+  steps:
+    - name: Set up Node
+      id: node
+      uses: actions/setup-node@v7
+      with:
+        node-version: '22.x'
+        package-manager-cache: false
+
+    - name: Restore installed dependencies
+      id: dependencies
+      uses: actions/cache/restore@v6
+      with:
+        path: node_modules
+        key: ${{ runner.os }}-${{ runner.arch }}-modules-${{ steps.node.outputs.node-version }}-${{ hashFiles('package.json', 'package-lock.json', '.npmrc') }}
+
+    - name: Install dependencies
+      if: steps.dependencies.outputs.cache-hit != 'true'
+      shell: bash
+      run: npm ci
+
+    - name: Save installed dependencies before restoring the build cache
+      if: steps.dependencies.outputs.cache-hit != 'true'
+      uses: actions/cache/save@v6
+      with:
+        path: node_modules
+        key: ${{ steps.dependencies.outputs.cache-primary-key }}
+
+    - name: Restore Docusaurus build cache
+      uses: actions/cache@v6
+      with:
+        path: node_modules/.cache
+        key: ${{ runner.os }}-${{ runner.arch }}-docusaurus-node22-${{ hashFiles('package-lock.json', 'docusaurus.config.js') }}-${{ github.run_id }}
+        restore-keys: |
+          ${{ runner.os }}-${{ runner.arch }}-docusaurus-node22-${{ hashFiles('package-lock.json', 'docusaurus.config.js') }}-
+
+    - name: Build static site
+      shell: bash
+      run: make build
