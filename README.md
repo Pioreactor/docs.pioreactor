@@ -22,11 +22,10 @@ npx docusaurus start
 
 
 #### Deploy
-Deploys are done via Github actions, but manually they are done:
-
-```
-USE_SSH=true GIT_USER=<your github username>  npx docusaurus deploy
-```
+Push to `main` to publish the built site directly to GitHub Pages. To republish
+manually, run **Deploy to GitHub Pages** on `main` from the Actions tab.
+Keep the Pages source set to **GitHub Actions** and the custom domain set to
+`docs.pioreactor.com`. Search analytics only run on that hostname.
 
 #### Decision logs
 ```

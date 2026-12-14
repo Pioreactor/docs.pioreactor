@@ -5,11 +5,12 @@ on:
     - cron: "30 3 * * *"
   workflow_dispatch:
 
-permissions:
-  contents: write
-
 jobs:
   mark-updated-docs:
+    permissions:
+      contents: write
+    outputs:
+      changed: ${{ steps.changes.outputs.changed }}
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
@@ -46,15 +47,11 @@ jobs:
           git commit -m "chore: update sidebar highlights for docs"
           git push
 
-      - name: Build website
-        if: steps.changes.outputs.changed == 'true'
-        uses: ./.github/actions/build
-
-      - name: Deploy to GitHub Pages
-        if: steps.changes.outputs.changed == 'true'
-        uses: peaceiris/actions-gh-pages@v4
-        with:
-          github_token: ${{ secrets.GITHUB_TOKEN }}
-          publish_dir: ./build
-          user_name: github-actions[bot]
-          user_email: 41898282+github-actions[bot]@users.noreply.github.com
+  publish:
+    needs: mark-updated-docs
+    if: needs.mark-updated-docs.outputs.changed == 'true'
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    uses: ./.github/workflows/deploy.yml

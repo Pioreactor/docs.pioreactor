@@ -21,12 +21,12 @@
 
 ## Tech stack
 - The documentation site is built with **Docusaurus 3.x** on top of **React 18** and MDX content. Styling extends the classic Docusaurus theme via custom CSS in `src/css/`.
-- JavaScript tooling is managed with **Node.js** and npm. Install dependencies with `npm install` (Node 18+ recommended) and run the local preview with `npm run start`.
+- JavaScript tooling is managed with **Node.js** and npm. Install dependencies with `npm install` (Node 22 recommended) and run the local preview with `npm run start`.
 - Search is powered by the `@easyops-cn/docusaurus-search-local` plugin; diagrams and math rendering use `remark-math`/`rehype-katex`.
 
 ## Other helpful notes
 - Follow Docusaurus front-matter conventions (`id`, `title`, `sidebar_label`, `description`) so pages appear in the correct sidebar.
 - Use MDX for interactive examples—React components live in `src/components/` and can be imported into docs when needed.
 - When reusing or adding React components from `src/components/`, prefer existing shared widgets (callouts, tabs, step-by-step helpers) before creating new ones, keep props well-documented in the component file, and ensure styles stay co-located in `src/css/custom.css` or the component's module CSS.
-- Deployment is handled by GitHub Actions, but manual deploys use `USE_SSH=true GIT_USER=<github-username> npm run deploy` as documented in `README.md`.
+- GitHub Actions publishes the build artifact directly to Pages. For manual publication, run the Deploy to GitHub Pages workflow on main.
 - When embedding videos, copy them to `static/vid/` and reference them via HTML `<video>` tags in MDX rather than external hosts (keeps docs offline-friendly).
