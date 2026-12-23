@@ -27,6 +27,11 @@ The [Precision Temperature Upgrade Kit](https://pioreactor.com/collections/acces
 
 Power on the Pioreactor, open **Plugins** in the Pioreactor UI, and install `pioreactor-precision-temperature-plugin` on the Pioreactor with the new sensor.
 
+## Why readings can respond faster during a trim
+
+Starting with plugin version 0.2.16, the recorded liquid volume determines how quickly the temperature estimate responds. The one-point trim wizard runs in a separate test experiment. It uses that experiment's recorded volume, which defaults to `initial_volume_ml` in the `[bioreactor]` section of the configuration. Changing the volume in your assigned experiment leaves the trim volume unchanged.
+
+With the default estimator, a trim recorded at 15 mL has a 54-second filter time constant. An experiment recorded at 22.5 mL has an 81-second time constant, even with the same vial. Use your usual fill volume for the trim and let the external probe reading settle before entering it. The [plugin instructions](https://github.com/Pioreactor/pioreactor-precision-temperature-plugin#volume-dependent-temperature-response) explain how the filter uses volume.
 
 ## Slow heating after changing sensors
 
